@@ -1,0 +1,7 @@
+[files]
+"./engine.py" = "./engine.py"
+"./modules.py" = "./modules.py"
+"./code_old.py" = "./code_old.py"
+"./assembled_jsr.py" = "./assembled_jsr.py"
+"./snake.py" = "./snake.py"
+"./keypad.bin" = "./keypad.bin"

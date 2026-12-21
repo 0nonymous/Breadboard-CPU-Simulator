@@ -1,0 +1,11 @@
+[files]
+"./engine_via.py" = "./engine_via.py"
+"./modules_via.py" = "./modules_via.py"
+"./code_old.py" = "./code_old.py"
+"./assembled_jsr.py" = "./assembled_jsr.py"
+"./snake.py" = "./snake.py"
+
+"./programs.py" = "./programs.py"
+
+"./smiley.bin" = "./smiley.bin"
+"./keypad.bin" = "./keypad.bin"
