@@ -481,3 +481,14 @@ class keypad:
       if port_a & 2**x != 0:
         port_a = port_a | (self.pressed[x][3] * 128 + self.pressed[x][2] * 64 + self.pressed[x][1] * 32 + self.pressed[x][0] * 16)
     return port_a
+
+
+class keyboard:
+  """Binary column select, four active-high return lines."""
+  def __init__(self):
+    self.pressed = [[False]*4 for _ in range(16)]
+
+  def get_press(self, port_b):
+    column = port_b & 0x0f
+    return column | sum(int(pressed) << (row+4)
+                        for row, pressed in enumerate(self.pressed[column]))

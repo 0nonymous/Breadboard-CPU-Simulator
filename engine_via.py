@@ -17,6 +17,7 @@ step_counter = modules.step_counter()
 memory = None
 matrix = modules.led_matrix()
 keypad_device = modules.keypad()
+keyboard_device = modules.keyboard()
 screen = matrix.get_pixels(0, 255)
 cycle = 0
 last_cycle = None
@@ -43,6 +44,7 @@ def load_rom(image):
   image = bytes(image)
   if not 1 <= len(image) <= 2048:
     raise ValueError('ROM must contain 1–2048 bytes')
+  image = image.ljust(2048, b"\x00")
   memory = modules.memory(image)
   return reset()
 
@@ -163,6 +165,7 @@ def evaluate_keypad():
   if memory is not None:
     via = memory.via_1
     via.set_a(keypad_device.get_press(via.read_a()))
+    via.set_b(keyboard_device.get_press(via.read_b()))
 
 
 def reset():

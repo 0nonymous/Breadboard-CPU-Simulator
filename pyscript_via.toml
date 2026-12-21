@@ -9,3 +9,23 @@
 
 "./smiley.bin" = "./smiley.bin"
 "./keypad.bin" = "./keypad.bin"
+"./vga_chargen.py" = "./vga_chargen.py"
+"./chargen.bin" = "./chargen.bin"
+
+"./chargen_sequential.bin" = "./chargen_sequential.bin"
+
+"./echo.bin" = "./echo.bin"
+"./echo2.bin" = "./echo2.bin"
+"./echo3.bin" = "./echo3.bin"
+"./echo4.bin" = "./echo4.bin"
+"./echo5.bin" = "./echo5.bin"
+"./keyboard.bin" = "./keyboard.bin"
+"./text_api.bin" = "./text_api.bin"
+"./text_api2.bin" = "./text_api2.bin"
+"./text_out.bin" = "./text_out.bin"
+
+"./whistler.bin" = "./whistler.bin"
+"./whistler1.bin" = "./whistler1.bin"
+"./whistler2.bin" = "./whistler2.bin"
+"./whistler3.bin" = "./whistler3.bin"
+"./whistler_diagnostic.bin" = "./whistler_diagnostic.bin"

@@ -12,14 +12,15 @@ def parse_python_rom(source):
         raise ValueError('ROM must contain 1–2048 bytes')
     if any(type(v) is not int or not 0 <= v <= 255 for v in values):
         raise ValueError('ROM values must be integers from 0 to 255')
-    return bytes(values)
+    return bytes(values).ljust(2048, b"\x00")
 
 from pyscript import document, window
 from pyodide.ffi import create_proxy, to_js
 from js import Uint8Array, Blob, URL
-from programs import PROGRAMS
+from programs import PROGRAMS, FEATURED, DESCRIPTIONS
 import engine_via as engine
 from time import perf_counter
+from vga_chargen import vga_chargen
 
 
 def el(id):
@@ -57,22 +58,32 @@ class Register:
 
 class Simulator:
   def __init__(self):
+    self.vga = None
+    self.vga_context = el("vga-screen").getContext("2d")
     self.regs = {}
     self.proxies = []
     self.timer = None
-    self.mode = "simulation"
+    self.mode = "program"
     self.matrix_accumulator = 0
     self.address = 0
     self.program = "snake"
     self.rom_filename = "snake.bin"
     self.uploaded_rom = None
     self.uploaded_name = None
-    for name, label in PROGRAMS:
+    featured = FEATURED
+    groups = {}
+    for title in ("★ Featured programs", "Other programs / experiments"):
+      group = document.createElement("optgroup")
+      group.label = title
+      el("program").appendChild(group)
+      groups[title] = group
+    for name, label in sorted(PROGRAMS, key=lambda item: list(featured).index(item[0]) if item[0] in featured else len(featured)):
       option = document.createElement("option")
       option.value = name
-      option.textContent = label
-      el("program").appendChild(option)
+      option.textContent = "★ " + featured[name] if name in featured else name
+      groups["★ Featured programs" if name in featured else "Other programs / experiments"].appendChild(option)
     el("program").value = self.program
+    self.describe_program()
     def reg(name, width=8, vertical=False, labels=None):
       widget = Register(name,width,vertical,labels)
       self.regs[name] = widget
@@ -122,11 +133,74 @@ class Simulator:
     self.proxies.append(upload_proxy)
     el('rom-file').addEventListener('change',upload_proxy)
     self.bind('memaddr','input',self.memory_view)
+    self.bind('vga-font','change',self.select_font)
+    self.bind('vga-upload','click',lambda: el('vga-file').click())
+    font_proxy = create_proxy(self.upload_font)
+    self.proxies.append(font_proxy)
+    el('vga-file').addEventListener('change',font_proxy)
+    self.select_font()
     self.build_keypad()
+    self.build_terminal_keyboard()
     self.render(engine.init(dict(PROGRAMS)[self.program]))
     for id in ('run','step','instruction','reset','program','sim-mode','program-mode','upload-rom','download-rom'):
       el(id).disabled = False
     el('status').textContent = 'Paused'
+
+  def select_font(self):
+    name = el('vga-font').value
+    filename = {'keyboard': 'chargen.bin', 'sequential': 'chargen_sequential.bin'}.get(name)
+    if filename is None:
+      if name == 'custom' and hasattr(self, 'custom_font'):
+        self.set_font(self.custom_font)
+      return
+    try:
+      with open(filename, 'rb') as font:
+        self.set_font(font.read())
+    except (OSError, ValueError) as error:
+      el('vga-status').textContent = str(error)
+
+  def set_font(self, pattern):
+    self.vga = vga_chargen(pattern)
+    el('vga-status').textContent = 'Character ROM loaded · 200 × 128 pixels'
+    self.render_vga()
+
+  async def upload_font(self, event):
+    files = el('vga-file').files
+    if not files.length:
+      return
+    file = files.item(0)
+    el('vga-file').value = ''
+    try:
+      if file.size not in (2040, 2048):
+        raise ValueError('Character ROM must be 2040 or 2048 bytes')
+      self.set_font(bytes(Uint8Array.new(await file.arrayBuffer()).to_py()))
+      select = el('vga-font')
+      if select.options.length == 2:
+        option = document.createElement('option')
+        option.value = 'custom'
+        select.appendChild(option)
+      select.options.item(2).textContent = 'Custom — ' + file.name
+      select.value = 'custom'
+      self.custom_font = self.vga.char_pattern
+    except Exception as error:
+      el('vga-status').textContent = str(error)
+
+  def render_vga(self):
+    if self.vga is None or engine.memory is None:
+      return
+    ctx = self.vga_context
+    scroll = engine.memory.via_1.read_a() & 15
+    el("vga-scroll").textContent = f"{scroll:X}"
+    for x,y,glyph in self.vga.changes(engine.memory.data, scroll):
+      ctx.fillStyle = '#102b56'
+      ctx.fillRect(x*40,y*40,40,40)
+      for r,row in enumerate(glyph):
+        for c,pixel in enumerate(row):
+          if pixel:
+            ctx.fillStyle = '#ff4b16'
+            ctx.fillRect(x*40+c*5,y*40+r*5,5,5)
+            ctx.fillStyle = '#d63c13'
+            ctx.fillRect(x*40+c*5,y*40+r*5+4,5,1)
 
   def build_keypad(self):
     self.key_sources = {}
@@ -155,7 +229,7 @@ class Simulator:
         for name in ('pointerup','pointercancel','lostpointercapture'):
           listen(node,name,up)
         def key_down(e,x=x,y=y):
-          if e.key in (' ','Enter'):
+          if e.key in (' ','Enter') and e.shiftKey:
             e.preventDefault()
             self.key_sources['keyboard',e.code] = (x,y)
             self.refresh_keys()
@@ -193,6 +267,80 @@ class Simulator:
     if engine.memory is not None and self.timer is None:
       self.render(engine.get_state())
 
+  def build_terminal_keyboard(self):
+    pads = [
+      [('Q',0x10),('W',0x20),('E',0x40),('R',0x80),
+       ('A',0x11),('S',0x21),('D',0x41),('F',0x81),
+       ('Z',0x12),('X',0x22),('C',0x42),('V',0x82),None,None,None,None],
+      [('T',0x14),('Y',0x24),('U',0x44),('I',0x84),
+       ('G',0x15),('H',0x25),('J',0x45),('K',0x85),
+       ('B',0x16),('N',0x26),('M',0x46),None,(' ',0x17),None,None,None],
+      [('O',0x18),('P',0x28),None,None,('L',0x19),None,None,('Enter',0x89),
+       None,None,None,None,None,None,None,None],
+      [('7',0x1c),('8',0x2c),('9',0x4c),None,
+       ('4',0x1d),('5',0x2d),('6',0x4d),None,
+       ('1',0x1e),('2',0x2e),('3',0x4e),None,('0',0x1f),None,None,None]
+    ]
+    mapping = dict(key for pad in pads for key in pad if key is not None)
+    # Every physical switch has a scan code, even without a label.
+    pads = [[key if key is not None else ('×', (1 << (4 + i % 4)) | (4 * group + i // 4))
+             for i, key in enumerate(pad)] for group, pad in enumerate(pads)]
+    codes = [c for pad in pads for _, c in pad]
+    self.terminal_sources = {}
+    def button(key):
+      k,c = key
+      label = 'Space' if k == ' ' else k
+      extra = ' unused' if k == '×' else ''
+      return f'<button type="button" class="terminal-key{extra}" id="terminal-{c:02x}" title="Scan code {c:02X}" aria-pressed="false">{label}</button>'
+    el('terminal-keys').innerHTML = ''.join('<div class="terminal-pad">'+''.join(button(key) for key in pad)+'</div>' for pad in pads)
+    def listen(node,event,fn):
+      proxy = create_proxy(fn)
+      self.proxies.append(proxy)
+      node.addEventListener(event,proxy)
+    def refresh():
+      active = set(self.terminal_sources.values())
+      for col in range(16):
+        for row in range(4):
+          engine.keyboard_device.pressed[col][row] = ((1 << (row+4)) | col) in active
+      for c in codes:
+        el(f'terminal-{c:02x}').classList.toggle('pressed',c in active)
+        el(f'terminal-{c:02x}').setAttribute('aria-pressed',str(c in active).lower())
+      engine.evaluate_keypad()
+      if engine.memory is not None and self.timer is None:
+        self.render(engine.get_state())
+    def down(e,c):
+      if e.button != 0: return
+      e.preventDefault()
+      e.currentTarget.setPointerCapture(e.pointerId)
+      self.terminal_sources['pointer',e.pointerId] = c
+      refresh()
+    def up(e):
+      self.terminal_sources.pop(('pointer',e.pointerId),None)
+      refresh()
+    for c in codes:
+      node = el(f'terminal-{c:02x}')
+      listen(node,'pointerdown',lambda e,c=c: down(e,c))
+      for event in ('pointerup','pointercancel','lostpointercapture'):
+        listen(node,event,up)
+    def keydown(e):
+      if str(e.target.tagName).upper() in ('INPUT','SELECT','TEXTAREA') or e.target.isContentEditable: return
+      if e.shiftKey and e.key in ('Enter', ' ') and str(e.target.id).startswith('key-'): return
+      k = str(e.key)
+      c = mapping.get(k.upper() if len(k)==1 else k)
+      if c is None or e.ctrlKey or e.metaKey or e.altKey: return
+      e.preventDefault()
+      self.terminal_sources['key',e.code] = c
+      refresh()
+    def keyup(e):
+      if self.terminal_sources.pop(('key',e.code),None) is not None: refresh()
+    def clear(e):
+      self.terminal_sources.clear()
+      refresh()
+    listen(window,'keydown',keydown)
+    listen(window,'keyup',keyup)
+    listen(window,'blur',clear)
+    listen(document,'visibilitychange',lambda e: clear(e) if document.hidden else None)
+
   def bind(self,id,event,fn):
     proxy = create_proxy(lambda event: fn())
     self.proxies.append(proxy)
@@ -229,6 +377,10 @@ class Simulator:
     self.matrix_accumulator = 0
     program = mode == 'program'
     el('speed-control').hidden = program
+    if program:
+      el('cpu').before(el('peripherals'))
+    else:
+      el('via-ports').after(el('peripherals'))
     el('actual').textContent = '—'
     el('sim-mode').setAttribute('aria-pressed',str(not program).lower())
     el('program-mode').setAttribute('aria-pressed',str(program).lower())
@@ -259,6 +411,9 @@ class Simulator:
       self.pause()
       el('error').textContent = str(error)
 
+  def describe_program(self):
+    el("program-description").textContent = DESCRIPTIONS.get(self.program, "Uploaded ROM — original machine code." if self.program == "__uploaded__" else "Original development ROM; behavior depends on the program and selected peripherals.")
+
   def change_program(self):
     self.pause()
     self.matrix_accumulator = 0
@@ -271,6 +426,7 @@ class Simulator:
         self.render(engine.init(dict(PROGRAMS)[selected]))
         self.rom_filename = dict(PROGRAMS)[selected].rsplit('/', 1)[-1].rsplit('.', 1)[0] + '.bin'
       self.program = selected
+      self.describe_program()
       el('program').title = el('program').selectedOptions.item(0).textContent
       el('actual').textContent = '—' 
       el('error').textContent = ''
@@ -292,7 +448,7 @@ class Simulator:
       elif file.name.lower().endswith(('.bin', '.rom')):
         if not 1 <= file.size <= 2048:
           raise ValueError('Binary must contain 1–2048 bytes')
-        image = bytes(Uint8Array.new(await file.arrayBuffer()).to_py())
+        image = bytes(Uint8Array.new(await file.arrayBuffer()).to_py()).ljust(2048, b"\x00")
       else:
         raise ValueError('Select a .py, .bin or .rom file')
       self.pause()
@@ -309,6 +465,7 @@ class Simulator:
       option.textContent = str(file.name) + ' (uploaded)'
       select.appendChild(option)
       self.program = '__uploaded__'
+      self.describe_program()
       self.rom_filename = self.uploaded_name
       el('program').value = self.program
       el('program').title = str(file.name)
@@ -452,6 +609,7 @@ class Simulator:
       node.firstElementChild.textContent = '↓' if selected else '·'
 
   def render(self,state, accumulated=None):
+    self.render_vga()
     for x, row in enumerate(state['screen']):
       for y, value in enumerate(row):
         lit = bool(value) if accumulated is None else bool(accumulated & (1 << (8*x+y)))

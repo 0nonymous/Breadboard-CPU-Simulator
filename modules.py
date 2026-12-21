@@ -443,4 +443,9 @@ class flags_reg:
     self.we_sz = 0
     self.oe = 0
 
-  
+
+class vga_chargen:
+  def __init__(self):
+    self.memory = []
+    for x in range (512):
+      self.memory.append(0)
