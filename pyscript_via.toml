@@ -29,3 +29,5 @@
 "./whistler2.bin" = "./whistler2.bin"
 "./whistler3.bin" = "./whistler3.bin"
 "./whistler_diagnostic.bin" = "./whistler_diagnostic.bin"
+
+"./assembler_3.py" = "./assembler_3.py"

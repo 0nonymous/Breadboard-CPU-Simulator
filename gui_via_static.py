@@ -1,4 +1,5 @@
 import ast
+from assembler_3 import assemble
 
 def parse_python_rom(source):
     tree = ast.parse(source)
@@ -125,6 +126,16 @@ class Simulator:
     self.fast_tick = create_proxy(self.run_batch)
     self.bind('sim-mode','click',lambda: self.switch_mode('simulation'))
     self.bind('program-mode','click',lambda: self.switch_mode('program'))
+    self.bind('coding-mode','click',self.open_coding)
+    self.bind('assemble','click',lambda: self.assemble_source())
+    self.bind('assemble-load','click',lambda: self.assemble_source(load=True))
+    self.bind('assembly-export','click',lambda: self.assemble_source(export=True))
+    self.source_filename = 'program.asm'
+    self.bind('source-export','click',lambda: self.save_bytes(el('assembly-source').value.encode('utf-8'), self.source_filename))
+    self.bind('source-import','click',lambda: el('source-file').click())
+    source_proxy = create_proxy(self.upload_source)
+    self.proxies.append(source_proxy)
+    el('source-file').addEventListener('change',source_proxy)
     self.bind('speed','input',self.speed)
     self.bind('program','change',self.change_program)
     self.bind('upload-rom','click',lambda: el('rom-file').click())
@@ -142,7 +153,7 @@ class Simulator:
     self.build_keypad()
     self.build_terminal_keyboard()
     self.render(engine.init(dict(PROGRAMS)[self.program]))
-    for id in ('run','step','instruction','reset','program','sim-mode','program-mode','upload-rom','download-rom'):
+    for id in ('run','step','instruction','reset','program','sim-mode','program-mode','coding-mode','upload-rom','download-rom'):
       el(id).disabled = False
     el('status').textContent = 'Paused'
 
@@ -243,6 +254,7 @@ class Simulator:
     def arrow_down(e):
       mapping = {'ArrowUp':(0,1), 'ArrowLeft':(1,0), 'ArrowDown':(1,1), 'ArrowRight':(1,2)}
       if e.key not in mapping: return
+      if not el('coding-panel').hidden: return
       if str(e.target.tagName).upper() in ('INPUT','SELECT','TEXTAREA') or e.target.isContentEditable: return
       e.preventDefault()
       source = ('keyboard',e.code)
@@ -323,6 +335,7 @@ class Simulator:
       for event in ('pointerup','pointercancel','lostpointercapture'):
         listen(node,event,up)
     def keydown(e):
+      if not el('coding-panel').hidden: return
       if str(e.target.tagName).upper() in ('INPUT','SELECT','TEXTAREA') or e.target.isContentEditable: return
       if e.shiftKey and e.key in ('Enter', ' ') and str(e.target.id).startswith('key-'): return
       k = str(e.key)
@@ -371,7 +384,9 @@ class Simulator:
       el('status').textContent = 'Running'
 
   def switch_mode(self, mode):
-    if mode == self.mode: return
+    el('coding-panel').hidden = True
+    el('machine-panel').hidden = False
+    el('coding-mode').setAttribute('aria-pressed','false')
     self.pause()
     self.mode = mode
     self.matrix_accumulator = 0
@@ -385,6 +400,87 @@ class Simulator:
     el('sim-mode').setAttribute('aria-pressed',str(not program).lower())
     el('program-mode').setAttribute('aria-pressed',str(program).lower())
     self.render(engine.get_state())
+
+  def open_coding(self):
+    self.pause()
+    el('machine-panel').hidden = True
+    el('coding-panel').hidden = False
+    for name in ('sim-mode','program-mode'):
+      el(name).setAttribute('aria-pressed','false')
+    el('coding-mode').setAttribute('aria-pressed','true')
+    el('assembly-source').focus()
+
+  async def upload_source(self, event):
+    files = el('source-file').files
+    if not files.length:
+      return
+    file = files.item(0)
+    el('source-file').value = ''
+    try:
+      if file.size > 1048576:
+        raise ValueError('Source file must be at most 1 MiB')
+      source = await file.text()
+      if '\x00' in source:
+        raise ValueError('Expected a text assembly source file')
+      editor = el('assembly-source')
+      if editor.value and editor.value != source and not window.confirm('Replace the current assembly source? Save it first if needed.'):
+        return
+      editor.value = source
+      self.source_filename = str(file.name)
+      el('assembly-output').textContent = f'Opened {file.name}. Ready to assemble.'
+      editor.focus()
+    except Exception as error:
+      el('assembly-output').textContent = f'Source upload failed: {error}'
+
+  def save_bytes(self, image, filename):
+    data = Uint8Array.new(to_js(list(image)))
+    url = URL.createObjectURL(Blob.new(to_js([data])))
+    link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    cleanup = create_proxy(lambda: URL.revokeObjectURL(url))
+    self.proxies.append(cleanup)
+    window.setTimeout(cleanup, 1000)
+
+  def assemble_source(self, load=False, export=False):
+    output = el('assembly-output')
+    try:
+      image, labels, used, extent, warnings = assemble(el('assembly-source').value)
+      output.textContent = f'Assembly successful: {used}/2048 bytes written; ROM extent {extent} bytes.\n'
+      output.textContent += 'Labels: ' + ', '.join(f'{k}={v:04X}' for k,v in labels.items()) + '\n'
+      output.textContent += '\n'.join(f'{i:04X}: ' + image[i:min(i+16,extent)].hex(' ').upper() for i in range(0,extent,16))
+      if warnings:
+        output.textContent += '\nWarnings:\n' + '\n'.join(warnings)
+      if export:
+        self.save_bytes(image, 'assembled.bin')
+      if load:
+        if warnings:
+          raise ValueError('Cannot load unsupported simulator instructions; binary export remains available.')
+        self.pause()
+        self.matrix_accumulator = 0
+        state = engine.load_rom(image)
+        self.uploaded_rom = image
+        self.uploaded_name = 'assembled.bin'
+        select = el('program')
+        for i in range(int(select.options.length)-1,-1,-1):
+          if select.options.item(i).value == '__uploaded__':
+            select.remove(i)
+        option = document.createElement('option')
+        option.value = '__uploaded__'
+        option.textContent = 'Custom assembly'
+        select.appendChild(option)
+        self.program = '__uploaded__'
+        self.rom_filename = self.uploaded_name
+        select.value = self.program
+        select.title = 'Custom assembly'
+        el('error').textContent = ''
+        self.describe_program()
+        self.switch_mode('program')
+    except Exception as error:
+      output.textContent = 'Assembly/load error: ' + str(error)
 
   def run_batch(self):
     try:

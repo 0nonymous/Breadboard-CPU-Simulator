@@ -2,10 +2,11 @@
 
 # Simulator MK1
 
-**Version 2.0.0**
+**Version 2.1.1**
 ### An 8-bit computer, one microcycle at a time.
 
 **Original computer designed and built by Arjun Raj Singh**
+
 
 [![Launch simulator](https://img.shields.io/badge/Launch-Simulator-2563eb?style=for-the-badge)](https://0nonymous.github.io/Breadboard-CPU-Simulator/)
 [![Portfolio](https://img.shields.io/badge/Personal-Portfolio-475569?style=for-the-badge)](https://0nonymous.github.io/)
@@ -23,13 +24,15 @@ Simulator MK1 is an interactive, microcycle-level model of my original 8-bit mic
 
 The simulator runs entirely in the browser using Python and PyScript/Pyodide. No application backend is required.
 
+<img src="PXL_20260217_175246322.jpg" width="720" alt="Original computer hardware photograph">
+
 ## Explore the computer
 
-| Simulation mode | Emulation mode |
+| Workspace | Purpose |
 | :--- | :--- |
-| Adjustable 1–60 Hz clock | Targets the original 250 kHz hardware clock |
-| Step by microcycle or instruction | Run programs interactively |
-| Instantaneous register and peripheral states | Instantaneous CPU states with LED matrix persistence |
+| Simulation | Adjustable 1–60 Hz clock; microcycle and instruction stepping; instantaneous peripheral states |
+| Emulation | Interactive execution targeting 250 kHz; LED matrix persistence |
+| Programming | Edit, assemble, import/export source and load machine code directly into ROM |
 
 Emulation mode is selected by default and starts paused. It places the peripherals above the CPU; Simulation mode places them below. Both modes execute the same microcycle-level engine, with no instruction-level shortcuts.
 
@@ -124,6 +127,24 @@ python3 -m http.server 8000
 
 Open [localhost:8000](http://localhost:8000). Internet access is needed for the pinned PyScript runtime. Select **Emulation → Run** to play Snake. Use arrow keys or click and hold keypad buttons.
 
+## Programming workspace
+Select **Programming**, enter assembly, and choose **Assemble & Load** to replace the ROM, reset the CPU and return to Emulation paused. Assemble alone shows the labels, byte count and hex listing. Export BIN saves the padded 2048-byte image; Save source exports the assembly text; Open source imports a previously saved .asm, .s or .txt file into the editor. Importing does not assemble or execute it. No server or external assembler is needed.
+
+The browser adaptation of the original `assembler_3.py` preserves its opcode table, hexadecimal operands (`$`, `@`, `#`, `&`), little-endian addresses, labels, `org @`, `byt $` and `end`. It accepts flexible whitespace and inline semicolon comments, and checks bounds, overlaps and unresolved labels. The original assembler's FPGA instructions `ila`, `ilx`, `isa`, `isx` can be exported but are blocked from direct loading because the current simulator does not implement them. The editor is session-only; save source before refreshing and reopen the saved file to continue.
+
+Example (all operands are hexadecimal):
+
+```asm
+  lda $05
+  add $03
+  sta @0800
+loop:
+  jmp @loop
+  end
+```
+
+Choose **Assemble & Load**, then **Run**. The program stores `08` at RAM address `0800` and loops.
+
 ## Bring your own machine code
 
 Upload a `.py` ROM containing a literal `rom = [0x00, ...]` assignment, or a raw `.bin` / `.rom` file. Images must contain 1–2048 bytes and are zero-padded. Python uploads are parsed as data, not executed. **Download binary** exports the full 2048-byte ROM. Uploaded programs are temporary.
@@ -148,14 +169,19 @@ Reload the page. The keypad ROM is already bundled; the example illustrates how 
 | `modules_via.py` | Digital hardware and peripheral models |
 | `code_old.py` | Microcode definitions |
 | `gui_via_static.py` | Browser interface and display updates |
+| `assembler_3.py` | Two-pass assembler used by the Programming workspace |
 | `programs.py` | Built-in ROM registry |
 | `pyscript_via.toml` | Browser filesystem configuration |
 | `index.html`, `style.css` | Interface layout and styling |
 | `controller.webp` | Original controller artwork |
 
-## Release 2.0.0
+## Release history
 
-Initial public release: two operating modes, live microarchitecture visualization, five peripheral models, dual character ROMs, 18 built-in programs and custom ROM import/export. The original CPU architecture and machine code are preserved. This is a behavioral digital model, not an electrical timing simulation.
+- **v2.1.1** — Source import/export workflow and integrated assembly workspace.
+- **v2.1.0** — Browser assembler, machine-code listing, label resolution and direct ROM loading.
+- **v2.0.0** — Second major release: VGA terminal, keyboard, dual character ROMs, 18 built-in programs and redesigned Emulation mode.
+
+The original CPU architecture and bundled machine code are preserved. This is a behavioral digital model, not an electrical timing simulation.
 
 ## License
 
@@ -168,4 +194,3 @@ Released under the [MIT License](LICENSE). External PyScript/Pyodide runtime com
 **Arjun Raj Singh** · [Portfolio](https://0nonymous.github.io/) · [GitHub](https://github.com/0nonymous)
 
 </div>
-

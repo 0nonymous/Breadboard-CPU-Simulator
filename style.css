@@ -87,3 +87,4 @@ header .author{margin:-12px 0 18px;color:#68768a;font-size:14px;font-weight:500}
 
 #program-description{margin:0 0 10px;padding:8px 12px;font-size:0.85rem;line-height:1.45;min-height:2.9em;color:inherit;}
 #program{width:310px;max-width:100%;}
+#coding-panel{background:white;border:1px solid #dce1e8;border-radius:16px;padding:20px}#assembly-source{display:block;width:100%;box-sizing:border-box;resize:vertical;background:#111827;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:14px;font:14px/1.6 monospace;tab-size:2;margin:8px 0 12px} .coding-actions{display:flex;gap:8px;flex-wrap:wrap}#assemble-load{background:#2676df;color:white;border-color:#2676df}#assembly-output{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;background:#eef2f7;padding:12px;border-radius:8px;font:13px/1.5 monospace} .modes{flex-wrap:wrap}
