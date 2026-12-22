@@ -7,8 +7,6 @@
 
 **Original computer designed and built by Arjun Raj Singh**
 
-Browser interface and peripheral integration developed with AI assistance.
-
 [![Launch simulator](https://img.shields.io/badge/Launch-Simulator-2563eb?style=for-the-badge)](https://0nonymous.github.io/Breadboard-CPU-Simulator/)
 [![Portfolio](https://img.shields.io/badge/Personal-Portfolio-475569?style=for-the-badge)](https://0nonymous.github.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
